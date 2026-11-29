@@ -21,7 +21,7 @@
 **Requires:** PHP 8.1+ and WHMCS 8.6+, fully compatible with WHMCS 9.x. Using the older SSLCENTERWHMCS addon? The module [migrates it for you](https://github.com/gogetssl/whmcs/wiki/Migration-from-the-Legacy-Module).
 ***
 
-![GoGetSSL Module dashboard](https://raw.githubusercontent.com/wiki/gogetssl/whmcs/images/dashboard.png)
+![GoGetSSL Module dashboard](assets/dashboard.png)
 
 The GoGetSSL Module connects WHMCS to your GoGetSSL reseller account. Your clients order and pay in WHMCS like for any other product. The module buys the certificate from GoGetSSL, guides your client through setup and domain validation, and delivers the certificate. After that it takes care of reissues, renewals and reminders, so you don't have to do them by hand.
 
@@ -78,3 +78,7 @@ Release notes for every version are on the [Releases](https://github.com/gogetss
 ## Suggestions, bugs, new features
 
 We welcome feature requests, suggestions and bug reports. [Open an issue](https://github.com/gogetssl/whmcs/issues/new) and tell us what you need, or contact GoGetSSL support from the **Help** panel on the module dashboard.
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
