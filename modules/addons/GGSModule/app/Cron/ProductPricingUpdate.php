@@ -1,0 +1,333 @@
+<?php
+
+namespace GGSModule\App\Cron;
+
+use GGSModule\App\Libs\Support\Helpers;
+use GGSModule\App\Libs\Support\GeneralSettings;
+use GGSModule\App\Libs\Billing\FinancePolicy;
+use GGSModule\App\Libs\Billing\RenewalPrices;
+use GGSModule\App\Libs\Billing\PricingService;
+use GGSModule\App\Libs\Products\ProductSettings;
+use GGSModule\App\Models\CronCheck;
+use GGSModule\App\Models\RemoteProduct;
+use GGSModule\App\Repositories\Whmcs\AddonModuleRepository;
+use GGSModule\App\Repositories\Whmcs\ProductRepository;
+use GGSModule\App\Kernel\Console\Command;
+use GGSModule\App\Models\Whmcs\Currency;
+use GGSModule\App\Models\Whmcs\Pricing;
+use GGSModule\App\Libs\Logs\Logger;
+use GGSModule\App\Libs\Products\ConfigOptions\ConfigurableOptions;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Style\SymfonyStyle;
+
+/**
+ * Class Sample
+ * @package GGSModule\App\Cron
+ */
+class ProductPricingUpdate extends Command
+{
+    /**
+     * Command name
+     * @var string
+     */
+    protected $name = 'ProductPricingUpdate';
+
+    /**
+     * Command description
+     * @var string
+     */
+    protected $description = 'Product Pricing Update';
+
+    /**
+     * Command help text
+     * @var string
+     */
+    protected $help = '';
+
+    /**
+     * Configure command
+     */
+    protected function setup()
+    {
+    }
+
+    /**
+     * Run your custom code
+     * @param InputInterface $input
+     * @param OutputInterface $output
+     * @return int|null|void
+     */
+    protected function process(InputInterface $input, OutputInterface $output, SymfonyStyle $io)
+    {
+        $errorToDB = '';
+        try
+        {
+            $checkCron = (new AddonModuleRepository())->checkCron('cron1');
+            if($checkCron === false)
+            {
+                return;
+            }
+
+            RemoteProduct::synchronize();
+
+            // catalogue refresh (formerly the separate job ReSyncProducts): announcements, account manager, product configuration
+            $countryCode = \WHMCS\Config\Setting::getValue('DefaultCountry');
+            foreach(Helpers::getConfiguredApis() as $configuredApi)
+            {
+                \GGSModule\App\Libs\Support\TraceId::nextItem();
+                $configuredApi->getAnnouncements(true);
+                $configuredApi->getManager($countryCode, true);
+            }
+            Helpers::reSyncProducts();
+
+            // catalogue sync mode (M-16): retire / hide discontinued products, show returned ones, import new ones
+            $catalogue = \GGSModule\App\Libs\Products\CatalogueSync::apply();
+            if(array_sum($catalogue))
+            {
+                Logger::info('Catalogue sync: ' . json_encode($catalogue));
+            }
+
+            //$baseCurrencyId - USD or default WHMCS currency
+            $baseCurrencyId = Helpers::getCurrencyIdByCode('USD');
+
+            if(!$baseCurrencyId)
+            {
+                $baseCurrencyId = Helpers::getDefaultCurrencyId();
+            }
+
+            if(!$baseCurrencyId)
+            {
+                $io->write('Error: Invalid base currency.');
+                return;
+            }
+
+            $addonConfig      = (new AddonModuleRepository())->getModuleConfiguration();
+            $baseCurrencyRate = FinancePolicy::refreshRate(); // the daily rate when that source is chosen
+            $profitMargin     = floatval($addonConfig['financeSettings']['profitMargin']);
+
+            $remoteProducts = RemoteProduct::get();
+
+            $io->title('Progress');
+            $io->progressStart($remoteProducts->count());
+
+            foreach($remoteProducts as $remoteProduct)
+            {
+                $io->progressAdvance(1);
+
+                $remoteProductData = $remoteProduct->rawData;
+                $whmcsProduct      = $remoteProduct->getWhmcsProduct();
+
+                if(!$whmcsProduct)
+                {
+                    continue;
+                }
+
+                $productRepository    = new ProductRepository();
+                $productConfiguration = $productRepository->getProductConfiguration($whmcsProduct->id);
+
+                if(strtolower($productConfiguration['price_auto']) != 'on')
+                {
+                    continue;
+                }
+
+                $margin = ProductSettings::margin($whmcsProduct->id, $profitMargin);
+
+                foreach($remoteProductData['prices'] as $remotePriceData)
+                {
+                    // what the reseller pays: the selling price plus its VAT (VendorCost)
+                    $apiPrice = \GGSModule\App\Libs\Billing\VendorCost::base((array)$remotePriceData);
+                    if($apiPrice === null)
+                    {
+                        continue;
+                    }
+
+                    $baseCost   = $apiPrice * $baseCurrencyRate;
+                    $currencies        = Currency::get();
+
+                    foreach($currencies as $currency)
+                    {
+                        $pricing      = Pricing::where('type', 'product')->where('currency', $currency->id)->where('relid', $whmcsProduct->id)->first();
+                        $billingCycle = Helpers::monthsToBillingPeriod($remotePriceData['term']);
+
+                        if($billingCycle === false)
+                        {
+                            continue;
+                        }
+
+                        $currencyPrice = FinancePolicy::sell($baseCost, $margin, (int)$remotePriceData['term'], $currency->id, true);
+
+                        Pricing::updateOrInsert(
+                            ['type' => 'product', 'currency' => $currency->id, 'relid' => $whmcsProduct->id],
+                            [$billingCycle => $currencyPrice]
+                        );
+
+                        if($whmcsProduct->paytype == 'onetime' && $billingCycle == 'annually')
+                        {
+                            Pricing::updateOrInsert(
+                                ['type' => 'product', 'currency' => $currency->id, 'relid' => $whmcsProduct->id],
+                                ['monthly' => $currencyPrice]
+                            );
+                        }
+                    }
+
+                    Logger::info("Pricing for product #{$whmcsProduct->id} has been updated");
+                }
+
+                // code signing: token shipping fees of the "Certificate Delivery" option
+                if(strtolower((string)$remoteProduct->category) === \GGSModule\App\Libs\ProductLines\CodeSigningService::CATEGORY)
+                {
+                    \GGSModule\App\Libs\ProductLines\CodeSigningService::syncDeliveryPrices($whmcsProduct->id, (array)$remoteProductData);
+                }
+
+                $expectedOptionNames = [
+                    'single'   => 'sans',
+                    'wildcard' => 'sans_wildcard',
+                ];
+
+                $configurableOptionsService = new ConfigurableOptions($whmcsProduct);
+
+                foreach($expectedOptionNames as $remoteOptionName => $localOptionName)
+                {
+                    $configurableOption = $configurableOptionsService->getConfigurableOptionByName($localOptionName);
+
+                    if(!$configurableOption)
+                    {
+                        continue;
+                    }
+
+                    $subOption = $configurableOption->suboptions()->first();
+
+                    if(!$subOption)
+                    {
+                        continue;
+                    }
+
+                    $pricingArray = [];
+
+                    foreach($remoteProductData['prices'] as $remotePriceData)
+                    {
+                        $billingPeriod = Helpers::monthsToBillingPeriod($remotePriceData['term']);
+
+                        if($billingPeriod === false)
+                        {
+                            continue;
+                        }
+
+                        $apiPrice = \GGSModule\App\Libs\Billing\VendorCost::san((array)$remotePriceData, (string)$remoteOptionName);
+                        if($apiPrice === null)
+                        {
+                            continue;
+                        }
+
+                        $baseCost          = $apiPrice * $baseCurrencyRate;
+                        $currencies        = Currency::get();
+
+                        foreach($currencies as $currency)
+                        {
+                            $pricingArray[$currency->id][$billingPeriod] = FinancePolicy::sell($baseCost, $margin, (int)$remotePriceData['term'], $currency->id, false);
+
+                            if($whmcsProduct->paytype == 'onetime' && $billingPeriod == 'annually')
+                            {
+                                $pricingArray[$currency->id]['monthly'] = FinancePolicy::sell($baseCost, $margin, (int)$remotePriceData['term'], $currency->id, false);
+                            }
+                        }
+                    }
+
+                    foreach($pricingArray as $currencyId => $pricingData)
+                    {
+                        Pricing::where('type', 'configoptions')->where('currency', $currencyId)->where('relid', $subOption->id)->update($pricingData);
+                    }
+
+                    Logger::info("Configurable Options Pricing for product #{$whmcsProduct->id} has been updated");
+                }
+
+                // FLEX products: the wildcard main domain surcharge (created when missing, then priced like a SAN option)
+                if(\GGSModule\App\Libs\Certificates\MainDomain::isChoice((array)$remoteProductData, (string)$whmcsProduct->configoption1))
+                {
+                    \GGSModule\App\Libs\Certificates\MainDomain::ensureOption((int)$whmcsProduct->id, (array)$remoteProductData);
+                    $wildcardSub = \WHMCS\Database\Capsule::table('tblproductconfiglinks')
+                        ->join('tblproductconfigoptions', 'tblproductconfigoptions.gid', '=', 'tblproductconfiglinks.gid')
+                        ->join('tblproductconfigoptionssub', 'tblproductconfigoptionssub.configid', '=', 'tblproductconfigoptions.id')
+                        ->where('tblproductconfiglinks.pid', (int)$whmcsProduct->id)
+                        ->where('tblproductconfigoptions.optionname', 'like', \GGSModule\App\Libs\Certificates\MainDomain::OPTION . '|%')
+                        ->where('tblproductconfigoptionssub.optionname', 'like', \GGSModule\App\Libs\Certificates\MainDomain::WILDCARD . '|%')
+                        ->value('tblproductconfigoptionssub.id');
+                    if($wildcardSub)
+                    {
+                        foreach($remoteProductData['prices'] as $remotePriceData)
+                        {
+                            $billingPeriod = Helpers::monthsToBillingPeriod($remotePriceData['term']);
+                            $extra         = \GGSModule\App\Libs\Certificates\MainDomain::wildcardCost((array)$remoteProductData, (int)$remotePriceData['term']);
+                            if($billingPeriod === false || $extra === null)
+                            {
+                                continue;
+                            }
+                            foreach(Currency::get() as $currency)
+                            {
+                                $value   = FinancePolicy::sell($extra * $baseCurrencyRate, $margin, (int)$remotePriceData['term'], $currency->id, false);
+                                $columns = [$billingPeriod => $value];
+                                if($whmcsProduct->paytype == 'onetime' && $billingPeriod == 'annually')
+                                {
+                                    $columns['monthly'] = $value;
+                                }
+                                Pricing::where('type', 'configoptions')->where('currency', $currency->id)->where('relid', (int)$wildcardSub)->update($columns);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Manual prices follow cost changes (same margin); admins hear about prices below cost
+            $pricing = new PricingService();
+            $kept    = $pricing->keepMargins(GeneralSettings::enabled('keepMarginOnSync'));
+            if($kept)
+            {
+                Logger::info("Manual prices adjusted to keep the margin: {$kept}");
+            }
+            if(FinancePolicy::raiseBelowCost())
+            {
+                $raised = $pricing->raiseBelowCost($profitMargin, GeneralSettings::enabled('belowCostEmail'));
+                if($raised)
+                {
+                    Logger::info('Prices raised to cover the reseller cost: ' . count($raised));
+                }
+            }
+            if(GeneralSettings::enabled('belowCostEmail'))
+            {
+                $pricing->notifyBelowCost();
+            }
+
+            // product addons that sell a certificate product (M-14) keep its prices
+            $addons = \GGSModule\App\Libs\Products\ProductAddons::syncAll();
+            if($addons)
+            {
+                Logger::info('Product addon prices updated from their certificate products: ' . $addons);
+            }
+
+            // existing services renew at the current price (Settings > Finance > Renewal prices)
+            $renewals = RenewalPrices::sync();
+            if($renewals['updated'])
+            {
+                Logger::info('Renewal prices of existing services updated: ' . $renewals['updated'] . ' (raised ' . $renewals['raised'] . ', lowered ' . $renewals['lowered'] . ')');
+            }
+
+            // what changed in the provider's catalogue since the last e-mail, to the administrators (M-16)
+            \GGSModule\App\Libs\Products\CatalogueSync::notify();
+        }
+        catch(\Throwable $exception)
+        {
+            Logger::error('ProductPricingUpdate Cron Error: ' . $exception->getMessage(), \GGSModule\App\Libs\Support\LogContext::exception($exception));
+            $errorToDB = $exception->getMessage();
+        }
+
+
+        CronCheck::updateOrCreate(
+            ['type' => 'ProductPricingUpdate'],
+            ['last_run' => date('Y-m-d H:i:s'), 'last_error' => trim($errorToDB)]
+        );
+
+        $io->progressFinish();
+        $io->success('Finished!');
+    }
+}
