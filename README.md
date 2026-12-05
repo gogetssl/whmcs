@@ -10,10 +10,10 @@
 </p>
 
 <p align="center">
-  <a href="https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.7.0.zip"><b>Download 2.7.0</b></a> &nbsp;·&nbsp;
+  <a href="https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.8.0.zip"><b>Download 2.8.0</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/wiki/Quick-Start">Quick Start</a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/wiki">Documentation</a> &nbsp;·&nbsp;
-  <a href="https://github.com/gogetssl/whmcs-module/releases">Releases</a> &nbsp;·&nbsp;
+  <a href="https://github.com/gogetssl/whmcs/releases">Releases</a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/issues/new">Report an issue</a>
 </p>
 
@@ -66,14 +66,14 @@ The GoGetSSL Module connects WHMCS to your GoGetSSL reseller account. Your clien
 
 1. **Have a GoGetSSL reseller account.** [Sign up at GoGetSSL](https://www.gogetssl.com) if you don't have one yet.
 2. **Get your API credentials.** You need the **Partner Code** and **Auth Token** from the API section of your GoGetSSL account ([Settings: API](https://github.com/gogetssl/whmcs/wiki/Settings-API)).
-3. **Download and install.** Get the [latest ZIP](https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.7.0.zip), upload the `modules` folder to your WHMCS root and activate **GoGetSSL Module** under *System Settings > Addon Modules* ([Installation](https://github.com/gogetssl/whmcs/wiki/Installation)).
+3. **Download and install.** Get the [latest ZIP](https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.8.0.zip), upload the `modules` folder to your WHMCS root and activate **GoGetSSL Module** under *System Settings > Addon Modules* ([Installation](https://github.com/gogetssl/whmcs/wiki/Installation)).
 4. **Follow the setup wizard.** It connects your account and imports products. Then add the [cron line](https://github.com/gogetssl/whmcs/wiki/CRON-Jobs) and place one test order ([Quick Start](https://github.com/gogetssl/whmcs/wiki/Quick-Start)).
 
 ## Documentation
 
 The [Wiki](https://github.com/gogetssl/whmcs/wiki) covers everything, from a 5-minute [How It Works](https://github.com/gogetssl/whmcs/wiki/How-It-Works) and [Best Practices](https://github.com/gogetssl/whmcs/wiki/Best-Practices) to every setting and a [Troubleshooting](https://github.com/gogetssl/whmcs/wiki/Troubleshooting) guide.
 
-Release notes for every version are on the [Releases](https://github.com/gogetssl/whmcs-module/releases) page.
+Release notes for every version are on the [Releases](https://github.com/gogetssl/whmcs/releases) page.
 
 ## Suggestions, bugs, new features
 
