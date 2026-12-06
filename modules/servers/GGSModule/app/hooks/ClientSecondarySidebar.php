@@ -58,6 +58,12 @@ class ClientSecondarySidebar
                     'order' => $order++,
                 ]);
             }
+            // the client's OV / EV organisations (M-08)
+            $menu->addChild('ggsSsl_organizations', [
+                'label' => html_entity_decode(\GGSModule\App\ClientArea\SslPages::organizationTexts()['myOrganizations'], ENT_QUOTES, 'UTF-8'),
+                'uri'   => 'index.php?m=GGSModule&page=organizations',
+                'order' => $order++,
+            ]);
             if(\GGSModule\App\Libs\Support\GeneralSettings::enabled('sslTools'))
             {
                 $menu->addChild('ggsSsl_tools', [
