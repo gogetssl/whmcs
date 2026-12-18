@@ -47,6 +47,51 @@
     </div>
 </span>
 
+{* instant updates from GoGetSSL (App\Libs\Certificates\InstantUpdates): only with a GoGetSSL account *}
+{if $extra.instant.available}
+    <div class="mod-box ggs-cronjob ggs-instant">
+        <div class="mod-box-body">
+            <div class="mod-box-content">
+                <span>
+                    <div class="ggs-cronjob__head">
+                        <h3>{t key="{$f}.instantTitle"}</h3>
+                        {if $extra.instant.moved}
+                            <span class="ggs-badge ggs-badge--bad">{icon name='alert-outline'}{t key="{$f}.instantMoved"}</span>
+                        {elseif $extra.instant.on}
+                            <span class="ggs-badge ggs-badge--ok">{icon name='check-circle-outline'}{t key="{$f}.instantOn"}</span>
+                        {else}
+                            <span class="ggs-badge ggs-badge--idle">{icon name='clock-outline'}{t key="{$f}.instantOff"}</span>
+                        {/if}
+                    </div>
+                    <p class="ggs-cronjob__about">{t key="{$f}.instantAbout"}</p>
+                    {if !$extra.instant.on}
+                        <p class="ggs-cronjob__about">{if $extra.instant.disabled}{t key="{$f}.instantDisabled"}{else}{t key="{$f}.instantAuto"}{/if}</p>
+                    {/if}
+                    {if $extra.instant.error}
+                        <div class="ggs-cronjob__fail">{t key="{$f}.instantAutoFailed"} {$extra.instant.errorAt} &mdash; {$extra.instant.error|escape}</div>
+                    {/if}
+                    <hr class="ggs-cronjob__sep">
+                    <p class="ggs-cronjob__meta">
+                        <span>{icon name='web'}{t key="{$f}.instantAddress"} <code>{$extra.instant.url}</code></span>
+                        {if $extra.instant.on}<br><span>{icon name='clock-outline'}{t key="{$f}.instantSince"} {$extra.instant.at}</span>{/if}
+                    </p>
+                    <div class="ggs-instant__tools">
+                        {* inside the screen's form: the action reads only "turn" *}
+                        {if !$extra.instant.on || $extra.instant.moved}
+                            <button type="submit" name="turn" value="on" class="mod-btn mod-btn--primary" formaction="{$extra.instantUrl}" data-own-action
+                                    hx-post="{$extra.instantUrl}" hx-target="#ggs-settings-screen" hx-swap="innerHTML"><span class="mod-btn-text">{t key="{$f}.instantTurnOn"}</span></button>
+                        {/if}
+                        {if $extra.instant.on}
+                            <button type="submit" name="turn" value="off" class="mod-btn mod-btn--default" formaction="{$extra.instantUrl}" data-own-action
+                                    hx-post="{$extra.instantUrl}" hx-target="#ggs-settings-screen" hx-swap="innerHTML"><span class="mod-btn-text">{t key="{$f}.instantTurnOff"}</span></button>
+                        {/if}
+                    </div>
+                </span>
+            </div>
+        </div>
+    </div>
+{/if}
+
 {foreach $extra.jobs as $job}
     <div class="mod-box ggs-cronjob">
         <div class="mod-box-body">
