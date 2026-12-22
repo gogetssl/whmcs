@@ -6,12 +6,16 @@ use GGSModule\Server\app\models\whmcs\Service;
 use GGSModule\Server\app\models\whmcs\SSL;
 use GGSModule\App\Libs\AutoInstall\AutoInstallHelpers;
 use GGSModule\App\Libs\Certificates\CertificateService;
+use GGSModule\App\Libs\Certificates\UnconfirmedOrderException;
+use GGSModule\App\Libs\Gateway\GatewayException;
+use GGSModule\App\Libs\Billing\RenewalGuard;
 use GGSModule\App\Libs\Billing\RenewalPolicy;
 use GGSModule\App\Libs\Gateway\SSLTrustCenterApi;
 use GGSModule\App\Models\Request;
 use GGSModule\App\Repositories\Whmcs\AddonModuleRepository;
 use GGSModule\App\Repositories\Whmcs\ProductRepository;
 use GGSModule\App\Models\Whmcs\InvoiceItem;
+use WHMCS\Database\Capsule;
 
 class Renew
 {
@@ -43,12 +47,43 @@ class Renew
             return 'success';
         }
 
+        // one renewal at a time per service, under the lock its order placement holds too (SSLStepThree): two runs at
+        // once (a payment reported twice, an admin's click during the payment) would each buy a certificate. The second
+        // is refused, not queued behind the first: it would buy the second certificate a moment later
+        $lock = \GGSModule\App\Libs\Support\DbLock::name('ggs_service_' . (int)$serviceId);
+        if((int)(Capsule::selectOne('SELECT GET_LOCK(?, 0) AS l', [$lock])->l ?? 0) !== 1)
+        {
+            throw new \Exception('another request for this service is running, so this renewal was not started. Check whether the service is already renewed before you retry it');
+        }
+        try
+        {
+            RenewalGuard::check((int)$serviceId);
+
+            return $this->renewLocked($params, $service);
+        }
+        finally
+        {
+            Capsule::select('SELECT RELEASE_LOCK(?)', [$lock]);
+        }
+    }
+
+    protected function renewLocked($params, $service)
+    {
+        $serviceId = $params['serviceid'];
+
         // S/MIME: a renewal is a new certificate order - the service goes back to Awaiting Configuration and the client
         // gets the configuration link (the current certificate stays valid until it expires)
         $gatewayType = $service ? \GGSModule\App\Libs\ProductLines\GatewayOrderService::typeOfProduct($service->packageid) : null;
         if($gatewayType) {
             // "ordered": placed with the previous details; "form": the client gets the order details e-mail
-            if($gatewayType::renewal($serviceId) === 'form') {
+            $renewal = $gatewayType::renewal($serviceId);
+            if(in_array($renewal, ['ordered', 'form'], true)) {
+                RenewalGuard::remember((int)$serviceId, (int)$serviceId);
+            } elseif($renewal === 'extended') {
+                // CodeGuard: nothing is ordered, the paid period moved on by the licence's term (monthly or yearly)
+                RenewalGuard::remember((int)$serviceId, (int)$serviceId, (int)($gatewayType::stored($serviceId)['term'] ?? 12) ?: 12);
+            }
+            if($renewal === 'form') {
                 $sslOrder = SSL::getByServiceId($serviceId);
                 \GGSModule\App\Helpers\EmailTemplates::sendEmail($gatewayType::configurationTemplate(), $serviceId, [
                     'ssl_configuration_link' => (new \GGSModule\Server\app\repository\whmcs\Config())->getConfigureSSLUrl($sslOrder ? $sslOrder->id : 0, $serviceId),
@@ -77,9 +112,16 @@ class Renew
             {
                 // the "Certificate Autorenewed" e-mail (or AutoInstall's "Renewal Started") goes out from there
                 $this->orderRenewal($api, $serviceId, $target, $amount, $rate);
+                RenewalGuard::remember($serviceId, $target);
                 $this->retire($serviceId, $target);
 
                 return 'success';
+            }
+            catch(UnconfirmedOrderException $e)
+            {
+                // the renewal may be placed (no answer): the client must not be asked for new details, the status sync
+                // looks for the order; the renewal is reported as failed so it is not taken as done
+                throw $e;
             }
             catch(\Throwable $e)
             {
@@ -156,6 +198,7 @@ class Renew
             SSL::where('serviceid', $serviceId)->update(['status' => 'Awaiting Configuration', 'remoteid' => '']);
         }
         RenewalPolicy::awaitDetails($target, $serviceId, $priorItem, $priorEnd);
+        RenewalGuard::remember($serviceId, $target);
 
         $targetOrder = SSL::getByServiceId($target);
         \GGSModule\App\Helpers\EmailTemplates::sendEmail(\GGSModule\App\Helpers\EmailTemplates::RENEWAL_DETAILS_TEMPLATE, $target, [
@@ -249,6 +292,12 @@ class Renew
         }
         catch(\Throwable $e)
         {
+            // only a refusal the gateway answered with: without an answer the renewal may be placed already (M-30), and an
+            // error of the module itself is no refusal
+            if(!$e instanceof GatewayException || $e instanceof UnconfirmedOrderException)
+            {
+                throw $e;
+            }
             // the vendor renews an order only inside its renewal window ("This order is not up for renewal" - a renewal
             // paid long before the end): the paid renewal is then ordered as a new certificate with the same details;
             // only the carried-over days are lost. When that is refused too, the caller asks the client for new details.
@@ -256,18 +305,9 @@ class Renew
             $newOrder = $place($requestRenew);
             CertificateService::event($serviceId, 'info', '[Renewal] The vendor did not take it as a renewal of the previous order (' . $e->getMessage() . '): ordered as a new certificate with the same details');
         }
-        $newItemId = SSLTrustCenterApi::getItemId($newOrder, $incomplete ? $incomplete['item_id'] : null);
-        if($replaced !== null)
-        {
-            \GGSModule\App\Libs\Products\ProductReplacement::logOrdered((int)$targetServiceId, $replaced, $replacement);
-        }
-        if($incomplete)
-        {
-            \GGSModule\App\Libs\Certificates\IncompleteOrder::markCompleted($targetServiceId);
-        }
-
         // from here the order exists at the vendor: what follows is stored on a best effort, a failure never reports the
         // renewal as failed (a second attempt would order a second certificate) - the certificates sync fills in the rest
+        $newItemId   = SSLTrustCenterApi::getItemId($newOrder, $incomplete ? $incomplete['item_id'] : null);
         $sameService = (int)$serviceId === (int)$targetServiceId;
         SSL::where('serviceid', $targetServiceId)->update($sameService ? ['remoteid' => $newItemId] : [
             'remoteid'       => $newItemId,
@@ -277,6 +317,14 @@ class Renew
 
         try
         {
+            if($replaced !== null)
+            {
+                \GGSModule\App\Libs\Products\ProductReplacement::logOrdered((int)$targetServiceId, $replaced, $replacement);
+            }
+            if($incomplete)
+            {
+                \GGSModule\App\Libs\Certificates\IncompleteOrder::markCompleted($targetServiceId);
+            }
             if($sameService)
             {
                 // keep the issued certificate: it stays valid (and downloadable) while the renewal waits for validation
@@ -332,7 +380,14 @@ class Renew
         }
 
         // OV / EV: the certificate authority may confirm the organization again
-        \GGSModule\App\Libs\Certificates\OrganizationValidation::notify((int)$targetServiceId, $newItemId, true);
+        try
+        {
+            \GGSModule\App\Libs\Certificates\OrganizationValidation::notify((int)$targetServiceId, $newItemId, true);
+        }
+        catch(\Throwable $exception)
+        {
+            // only the notice is missing
+        }
 
         // AutoInstall: install the renewed certificate (same CSR / private key) + "Renewal Started"; otherwise "Autorenewed" email
         try

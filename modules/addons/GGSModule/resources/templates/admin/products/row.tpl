@@ -21,7 +21,7 @@
 <td>
     <div>
         {foreach $row.badges as $badge}
-            <span class="mod-tag mod-tag--sm mod-tag--{$badge.tone} ggs-badge">{$badge.text}</span>
+            <span class="mod-tag mod-tag--sm mod-tag--{$badge.tone} ggs-badge"{if $badge.hint !== ''} title="{$badge.hint}"{/if}>{$badge.text}</span>
         {/foreach}
     </div>
 </td>

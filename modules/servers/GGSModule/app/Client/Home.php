@@ -173,14 +173,14 @@ class Home
      */
     private function acquireServiceLock($serviceId)
     {
-        $row = Capsule::select('SELECT GET_LOCK(?, 0) AS l', ['ggs_service_' . (int)$serviceId]);
+        $row = Capsule::select('SELECT GET_LOCK(?, 0) AS l', [\GGSModule\App\Libs\Support\DbLock::name('ggs_service_' . (int)$serviceId)]);
 
         return !empty($row) && (int)$row[0]->l === 1;
     }
 
     private function releaseServiceLock($serviceId)
     {
-        Capsule::select('SELECT RELEASE_LOCK(?)', ['ggs_service_' . (int)$serviceId]);
+        Capsule::select('SELECT RELEASE_LOCK(?)', [\GGSModule\App\Libs\Support\DbLock::name('ggs_service_' . (int)$serviceId)]);
     }
 
     private function extractDomainsFromInput($domains)

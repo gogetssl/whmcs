@@ -18,15 +18,15 @@
             </div>
         </div>
         <div class="ggs-hero__foot">
-            {if $renewalNotice}<p class="ggs-renewal-notice"><strong>{$renewalNotice|escape}</strong></p>{/if}
+            {if $renewalNotice}<p class="ggs-renewal-notice"><strong>{$renewalNotice|escape:'html':'UTF-8':false}</strong></p>{/if}
             {if $certificateToken}
                 {* the certificate is bought: its token completes and manages the order in any plugin (IncompleteOrder) *}
                 <div class="ggs-token">
                     <p class="ggs-token__title">{$text->t('awaiting_configuration', 'tokenTitle')}</p>
                     <p class="ggs-token__text">{$text->t('awaiting_configuration', 'tokenText')}</p>
                     <div class="ggs-token__row">
-                        <input type="text" class="ggs-token__value ggs-mono" id="ggs-token-{$serviceid}" value="{$certificateToken|escape}" readonly aria-label="{$text->t('awaiting_configuration', 'tokenTitle')|escape}">
-                        <button type="button" class="ggs-btn ggs-token__copy" data-copy-target="ggs-token-{$serviceid}" data-copied="{$text->t('awaiting_configuration', 'tokenCopied')|escape}">
+                        <input type="text" class="ggs-token__value ggs-mono" id="ggs-token-{$serviceid}" value="{$certificateToken|escape}" readonly aria-label="{$text->t('awaiting_configuration', 'tokenTitle')}">
+                        <button type="button" class="ggs-btn ggs-token__copy" data-copy-target="ggs-token-{$serviceid}" data-copied="{$text->t('awaiting_configuration', 'tokenCopied')}">
                             <svg class="ggs-ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
                             <span>{$text->t('awaiting_configuration', 'tokenCopy')}</span>
                         </button>
@@ -70,11 +70,11 @@
             </h4>
             <dl class="ggs-dl">
                 <dt>{$text->t('validation_page', 'RegistrationDate')}</dt>
-                <dd>{if $billing.registration}{$billing.registration}{else}{$text->t('awaiting_configuration', 'N/A')}{/if}</dd>
+                <dd>{if $billing.registration}{$billing.registration|escape:'html':'UTF-8':false}{else}{$text->t('awaiting_configuration', 'N/A')}{/if}</dd>
                 <dt>{$text->t('smimeNextDue')}</dt>
-                <dd>{if $billing.nextDue}{$billing.nextDue}{else}{$text->t('awaiting_configuration', 'N/A')}{/if}</dd>
+                <dd>{if $billing.nextDue}{$billing.nextDue|escape:'html':'UTF-8':false}{else}{$text->t('awaiting_configuration', 'N/A')}{/if}</dd>
                 <dt>{$text->t('validation_page', 'ReccuringAmount')}</dt>
-                <dd>{$billing.amount}</dd>
+                <dd>{$billing.amount|escape:'html':'UTF-8':false}</dd>
                 <dt>{$text->t('validation_page', 'BillingCycle')}</dt>
                 <dd>{$billing.cycle|escape}</dd>
             </dl>

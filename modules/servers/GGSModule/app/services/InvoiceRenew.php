@@ -30,7 +30,7 @@ class InvoiceRenew {
      */
     public function getOrCreateInvoice($serviceId, $type = \GGSModule\App\Libs\Billing\RenewalPolicy::CERTIFICATE)
     {
-        $lock = 'ggs_renewal_invoice_' . (int)$serviceId;
+        $lock = \GGSModule\App\Libs\Support\DbLock::name('ggs_renewal_invoice_' . (int)$serviceId);
         $row  = Capsule::select('SELECT GET_LOCK(?, 10) AS l', [$lock]);
         if(empty($row) || (int)$row[0]->l !== 1)
         {
