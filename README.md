@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.13.0.zip"><b>Download 2.13.0</b></a> &nbsp;·&nbsp;
+  <a href="https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.15.1.zip"><b>Download 2.15.1</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/wiki/Quick-Start">Quick Start</a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/wiki">Documentation</a> &nbsp;·&nbsp;
   <a href="https://github.com/gogetssl/whmcs/releases">Releases</a> &nbsp;·&nbsp;
@@ -29,7 +29,7 @@ The GoGetSSL Module connects WHMCS to your GoGetSSL reseller account. Your clien
 
 ### Get started in minutes
 - **Setup wizard**: checks your server, connects your GoGetSSL account and imports your first products with prices, step by step.
-- **One-click migration** from the legacy SSLCENTERWHMCS addon: products, orders, subscriptions and settings move over with backups, and can be rolled back for 14 days.
+- **One-click migration** from the legacy SSLCENTERWHMCS addon: products, orders, subscriptions and settings move over with backups, and can be rolled back for 14 days, until the first new order or renewal.
 - **Import existing orders** placed directly at GoGetSSL, so they are managed from WHMCS too.
 
 ### Prices that protect your margin
@@ -66,7 +66,7 @@ The GoGetSSL Module connects WHMCS to your GoGetSSL reseller account. Your clien
 
 1. **Have a GoGetSSL reseller account.** [Sign up at GoGetSSL](https://www.gogetssl.com) if you don't have one yet.
 2. **Get your API credentials.** You need the **Partner Code** and **Auth Token** from the API section of your GoGetSSL account ([Settings: API](https://github.com/gogetssl/whmcs/wiki/Settings-API)).
-3. **Download and install.** Get the [latest ZIP](https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.13.0.zip), upload the `modules` folder to your WHMCS root and activate **GoGetSSL Module** under *System Settings > Addon Modules* ([Installation](https://github.com/gogetssl/whmcs/wiki/Installation)).
+3. **Download and install.** Get the [latest ZIP](https://ggssl.com/cdn/releases/ggsmodule/GoGetSSL_Module_2.15.1.zip), upload the `modules` folder to your WHMCS root and activate **GoGetSSL Module** under *System Settings > Addon Modules* ([Installation](https://github.com/gogetssl/whmcs/wiki/Installation)).
 4. **Follow the setup wizard.** It connects your account and imports products. Then add the [cron line](https://github.com/gogetssl/whmcs/wiki/CRON-Jobs) and place one test order ([Quick Start](https://github.com/gogetssl/whmcs/wiki/Quick-Start)).
 
 ## Documentation
